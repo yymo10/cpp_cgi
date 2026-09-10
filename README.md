@@ -10,6 +10,9 @@ This library provides a simple interface for creating CGI (Common Gateway Interf
 - **Parse POST Data**: Handle POST request data, parsing it into a `std::map` for easy parameter retrieval.
 - **Session Management**: Generate and manage session IDs to maintain session state across requests.
 - **Request Handling**: Retrieve values from either GET or POST requests based on the current request method.
+- **Form Decoding**: Decode URL-encoded GET/POST values and read the complete POST body using `CONTENT_LENGTH`.
+- **Environment and Cookie Access**: Read CGI environment values and cookies with fallback values.
+- **Response Management**: Build status, headers, cookies, and content types without duplicate header output.
 
 ## About the source code
 ### CGI Class Description
@@ -86,6 +89,74 @@ This library is open-source and licensed under MIT License. Feel free to use it 
 
 このライブラリは、C++でCGI（Common Gateway Interface）アプリケーションを作成するためのシンプルなインターフェースを提供します。GETとPOSTのリクエストの処理、クエリ文字列とPOSTデータの解析、セッションIDの管理を可能にします。
 
+## HTMLテンプレートとDOMコンポーネント
+
+`HtmlTemplate` でHTMLファイルを読み込み、`{{name}}` の形式で値を埋め込めます。通常の値はHTMLエスケープされるため、ユーザー入力にも利用できます。信頼できるHTMLをそのまま出力する場合は `{{{html}}}` を使います。
+
+```cpp
+HtmlTemplate page("views/index.html");
+page.set("title", "トップページ").set("message", "こんにちは");
+
+DomComponents components;
+components.registerComponent("site-header", "<header><h1>{{{title}}}</h1></header>");
+components.registerComponent("site-footer", "<footer>Copyright</footer>");
+
+HtmlHeader("ja", "UTF-8", "トップページ");
+page.output(components);
+HtmlFooter();
+```
+
+テンプレート側では、`<site-header />`、`<site-footer></site-footer>` のどちらでも記述できます。コンポーネントを関数で登録すると、ペアタグの内側を受け取ってスロットとして利用できます。
+
+```cpp
+components.registerComponent("panel", [](const std::string& content) {
+	return "<section class='panel'>" + content + "</section>";
+});
+```
+
+コンポーネントは `hasComponent`、`unregisterComponent`、`clear` で管理できます。別のコンポーネントを出力するコンポーネントにも対応しており、最大10回まで展開を繰り返します。
+
+テンプレートの値は `has`、`unset`、`clear`、`source` で確認・削除・取得できます。
+
+### CGIレスポンス
+
+`CgiResponse` を使うと、レスポンスヘッダをまとめて出力できます。`sendHeaders()` の後にヘッダを変更しようとすると例外になるため、本文出力後のヘッダ混入を防げます。
+
+```cpp
+CgiResponse response;
+response.contentType("text/html", "UTF-8")
+	.cookie("session", cgi.SESSION_ID(), "Path=/; HttpOnly; SameSite=Lax")
+	.header("Cache-Control", "no-store");
+response.sendHeaders();
+page.output(components);
+```
+
+`CGI` クラスのGET/POST解析はURLデコードに対応し、POST本文は `CONTENT_LENGTH` に従って読み込みます。`hasParam`、`ENV_`、`REQUEST_METHOD_`、`COOKIE_` で入力の存在確認やCGI環境変数・Cookieを取得できます。
+
+### 認証
+
+`Auth` はユーザー資格情報を検証し、期限付きのセッションを管理します。標準の比較処理は動作確認向けなので、本番環境ではパスワードハッシュライブラリを使った検証関数を設定してください。
+
+```cpp
+Auth auth;
+auth.setVerifier([](const std::string& storedHash, const std::string& password) {
+	return verifyWithArgon2(storedHash, password);
+});
+auth.addUser("alice", storedPasswordHash);
+
+std::string token = auth.login("alice", password, 3600);
+if (!token.empty()) {
+	response.cookie("auth_session", token, "Path=/; HttpOnly; SameSite=Lax");
+}
+
+std::string username = auth.authenticate(cgi.COOKIE_("auth_session"));
+if (!username.empty()) {
+	// 認証済みの処理
+}
+```
+
+セッションを終了する場合は `logout(token)`、全セッションを破棄する場合は `clearSessions()` を使います。`cookieHeader()` を使うと、`CgiResponse::header("Set-Cookie", ...)` に渡せるCookie文字列も生成できます。
+
 ## 特徴
 
 - **クエリ文字列の解析**: GETリクエストからクエリ文字列を簡単に解析し、パラメータへのアクセスを容易にするための`std::map`に格納します。
@@ -105,6 +176,11 @@ This library is open-source and licensed under MIT License. Feel free to use it 
 - `REQUEST_(std::string param)`: 環境変数REQUEST_METHODを使用して、リクエストがGETまたはPOSTのどちらであるかを判断し、適切な方法でパラメータの値を取得します。
 - `GenerateSessionId()`: セッションIDをランダムに生成します。このIDは、ユーザーがサイトを訪問している間、一貫した識別子として機能します。
 - `SESSION_ID()`: 現在のセッションIDを取得します。
+- `GET_(param, fallback)`: GETパラメータを取得し、値が空の場合は代替値を返します。
+- `hasParam(param)`: 現在のリクエストにパラメータが存在するか確認します。
+- `ENV_(name, fallback)`: CGI環境変数を安全に取得します。
+- `COOKIE_(name, fallback)`: `HTTP_COOKIE` からCookieを取得します。
+- `REQUEST_METHOD_()`: HTTPメソッドを取得します。
 #### 使用例
 このクラスは、Webアプリケーションでユーザーからの入力を扱い、セッション管理を行う際に便利です。例えば、ユーザーがフォームを通じて情報を送信した場合、このクラスを使用してデータを解析し、処理することができます。さらに、セッションIDを使用して、ユーザーのセッションを特定し、認証や状態の管理に利用することが可能です。
 
@@ -128,6 +204,64 @@ g++ main.cpp -std=c++11 -o ./cgi/main.cgi
 このコマンドは`g++`に`main.cpp`をコンパイルし、実行可能ファイル`./cgi/main.cgi`を出力するよう指示します。
 
 ## 使い方
+
+### Apache CGIサンプル
+
+`main.cpp` は、ApacheのCGIディレクトリへ `main.cgi` として配置して動作するサンプルです。`SCRIPT_NAME` をフォームの送信先に利用するため、`localhost` などの固定URLを変更する必要はありません。
+
+Linux上のApacheでの配置例:
+
+```sh
+g++ -std=c++11 -O2 -Wall -Wextra main.cpp -o cgi/main.cgi
+chmod 755 cgi/main.cgi
+```
+
+Apacheの設定例（`/etc/apache2/conf-available/cpp-cgi.conf`）:
+
+```apache
+ScriptAlias /cpp-cgi/ "/var/www/cpp_cgi/cgi/"
+<Directory "/var/www/cpp_cgi/cgi">
+	Options +ExecCGI
+	Require all granted
+	AddHandler cgi-script .cgi
+</Directory>
+```
+
+設定反映後、`http://localhost/cpp-cgi/main.cgi` を開きます。GET表示後にフォームを送信すると、POST本文が解析されて送信値が表示されます。CGI実行ユーザーが実行ファイルを読み取り・実行できること、ApacheのErrorLog（例: `/var/log/apache2/error.log`）に実行エラーがないことを確認してください。
+
+### MAMPで動かす場合（macOS）
+
+MAMPの標準DocumentRootは `/Applications/MAMP/htdocs`、標準Apacheポートは `8888` です。プロジェクトを配置してから、macOSのターミナルで次を実行します。
+
+```sh
+cp -R /path/to/cpp_cgi /Applications/MAMP/htdocs/cpp_cgi
+cd /Applications/MAMP/htdocs/cpp_cgi
+clang++ -std=c++11 -O2 -Wall -Wextra main.cpp -o cgi/main.cgi
+chmod 755 cgi/main.cgi
+```
+
+MAMPを起動し、Apacheが緑色になったら次のURLを開きます。
+
+```text
+http://localhost:8888/cpp_cgi/cgi/main.cgi
+```
+
+`cgi/main.cgi` がソースコードとして表示される、または403になる場合は、`/Applications/MAMP/htdocs/cpp_cgi/cgi/.htaccess` を作成して次を記述します。
+
+```apache
+Options +ExecCGI
+AddHandler cgi-script .cgi
+```
+
+`.htaccess` が `500 Internal Server Error` になる場合は、MAMPのApache設定でAllowOverrideが無効になっています。その場合はMAMPのApache設定ファイル（通常は `/Applications/MAMP/conf/apache/httpd.conf`）の `<Directory "/Applications/MAMP/htdocs">` 内に次を追加し、MAMPを再起動します。
+
+```apache
+Options +ExecCGI
+AllowOverride FileInfo Options
+AddHandler cgi-script .cgi
+```
+
+MAMPではApacheのエラーを `/Applications/MAMP/logs/apache_error.log` で確認できます。`Premature end of script headers` が出る場合は、まず `chmod 755 cgi/main.cgi`、実行ファイルの存在、そしてCGIプログラムが最初に `Content-Type` ヘッダを出力していることを確認してください。このサンプルは `CgiResponse::sendHeaders()` を本文より先に呼び出しています。
 
 ### ライブラリのインクルード
 
