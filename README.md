@@ -118,7 +118,7 @@ components.registerComponent("panel", [](const std::string& content) {
 
 テンプレートの値は `has`、`unset`、`clear`、`source` で確認・削除・取得できます。
 
-HTML出力ヘルパーの `v`、`vln`、`ve` は値をHTMLエスケープして出力します。`vraw` は信頼済みHTML専用で、ユーザー入力を渡さないでください。`HtmlFooter`、`JsonHeader`、`v`、`vln`、`ve`、`vraw`、`system_info` は出力先の `std::ostream` を指定できます。たとえば `v(userInput, outputStream)` のように利用します。出力に失敗した場合は例外になります。`system_info()` は機微情報を既定で伏せますが、機密値を表示する `system_info(true)` は開発時に限ってください。
+HTML出力ヘルパーの `HtmlHeader` は追加の `head` 文字列をエスケープします。信頼済みHTMLを挿入する場合だけ `HtmlHeaderRaw` を使い、ユーザー入力は渡さないでください。`v`、`vln`、`ve` も値をHTMLエスケープして出力し、`vraw` は信頼済みHTML専用です。`HtmlHeader`、`HtmlHeaderRaw`、`HtmlFooter`、`JsonHeader`、`v`、`vln`、`ve`、`vraw`、`system_info` は出力先の `std::ostream` を指定できます。たとえば `v(userInput, outputStream)` のように利用します。出力に失敗した場合は例外になります。`system_info()` は機微情報を既定で伏せますが、機密値を表示する `system_info(true)` は開発時に限ってください。
 
 ### ControllerとViewを使った表示
 
