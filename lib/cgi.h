@@ -1281,22 +1281,47 @@ public:
         return count;
     }
 };
-/**
- * HtmlHeader 関数
- * 基本的なHTMLのHeadを設定します。
- * @param {string} lang : HTML文書の言語を指定する文字列です。例えば、"en"や"ja"など。
- * @param {string} charset : 文書で使用される文字セットを指定します。例えば、"UTF-8"。
- * @param {string} title : HTML文書のタイトルを指定する文字列です。
- * @param {string} head : 信頼できる追加HTMLのみを指定（エスケープしません）
- * @return {void}
- */
-inline void HtmlHeader(std::string lang, std::string charset, std::string title, std::string head = "") {
+namespace cgi_detail {
+inline void writeHtmlHeader(const std::string& lang, const std::string& charset,
+                            const std::string& title, const std::string& head,
+                            bool trustedHead, std::ostream& output) {
     CgiResponse response;
-    response.contentType("text/html", charset).sendHeaders();
-    std::cout << "<!DOCTYPE html><html lang=\"" << cgi_detail::escapeHtml(lang)
-              << "\"><head><meta charset=\"" << cgi_detail::escapeHtml(charset)
-              << "\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"><title>"
-              << cgi_detail::escapeHtml(title) << "</title>" << head << "</head><body>";
+    response.contentType("text/html", charset).sendHeaders(output);
+    std::string markup = "<!DOCTYPE html><html lang=\"" + escapeHtml(lang) +
+        "\"><head><meta charset=\"" + escapeHtml(charset) +
+        "\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"><title>" +
+        escapeHtml(title) + "</title>";
+    markup += trustedHead ? head : escapeHtml(head);
+    markup += "</head><body>";
+    writeBytes(output, markup);
+}
+}
+
+/**
+ * HTML文書のヘッダーを出力します。headはHTMLエスケープされます。
+ */
+inline void HtmlHeader(std::string lang, std::string charset, std::string title,
+                       std::string head = "", std::ostream& output = std::cout) {
+    cgi_detail::writeHtmlHeader(lang, charset, title, head, false, output);
+}
+
+inline void HtmlHeader(std::string lang, std::string charset, std::string title,
+                       std::ostream& output) {
+    HtmlHeader(lang, charset, title, "", output);
+}
+
+/**
+ * 信頼済みHTMLをheadへ挿入してHTML文書ヘッダーを出力します。
+ * headにユーザー入力を含めないでください。
+ */
+inline void HtmlHeaderRaw(std::string lang, std::string charset, std::string title,
+                          std::string trustedHead = "", std::ostream& output = std::cout) {
+    cgi_detail::writeHtmlHeader(lang, charset, title, trustedHead, true, output);
+}
+
+inline void HtmlHeaderRaw(std::string lang, std::string charset, std::string title,
+                          std::ostream& output) {
+    HtmlHeaderRaw(lang, charset, title, "", output);
 }
 /**
  * JsonHeader 関数
