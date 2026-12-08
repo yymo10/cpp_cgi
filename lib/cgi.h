@@ -42,7 +42,7 @@
  * アップロード: request.files() / request.FILES_("attachment")（メモリ内のみ）
  * JSON等の本文: request.rawBody()（JSONの解析は任意の外部実装を利用）
  * 上限の変更: CGI::Limits limits; limits.maxBodyBytes = 1024 * 1024; CGI request(limits);
- * テンプレート: HtmlTemplate::fromString("<h1>{{title}}</h1>").set("title", name).render()
+ * テンプレート: HtmlTemplate::fromString("<h1><%= title %></h1>").set("title", name).render()
  *
  * REQUEST_は本文のフォーム値を優先し、未指定のキーはクエリを検索します。
  * 不正な%エンコードやCONTENT_LENGTHはエラーとして記録し、途中の解析結果は返しません。
@@ -540,21 +540,38 @@ private:
     std::map<std::string, std::string> values_;
     UnknownValuePolicy unknownPolicy_;
 
-    // Scan only source text: values containing {{tokens}} remain literal values.
+    // Scan only source text so template markers inside inserted values stay literal.
     std::string interpolate(const std::string& text) const {
         std::string result;
         result.reserve(text.size());
         std::size_t cursor = 0;
         while (cursor < text.size()) {
-            std::size_t start = text.find("{{", cursor);
+            std::size_t braceStart = text.find("{{", cursor);
+            std::size_t escapedEjsStart = text.find("<%=", cursor);
+            std::size_t rawEjsStart = text.find("<%-", cursor);
+            bool ejs = false;
+            bool raw = false;
+            std::size_t start = braceStart;
+            if (escapedEjsStart != std::string::npos &&
+                (start == std::string::npos || escapedEjsStart < start)) {
+                start = escapedEjsStart;
+                ejs = true;
+            }
+            if (rawEjsStart != std::string::npos &&
+                (start == std::string::npos || rawEjsStart < start)) {
+                start = rawEjsStart;
+                ejs = true;
+                raw = true;
+            }
             if (start == std::string::npos) {
                 result.append(text, cursor, std::string::npos);
                 break;
             }
             result.append(text, cursor, start - cursor);
-            bool raw = start + 2 < text.size() && text[start + 2] == '{';
-            std::size_t markerSize = raw ? 3 : 2;
-            std::size_t end = text.find(raw ? "}}}" : "}}", start + markerSize);
+            if (!ejs) raw = start + 2 < text.size() && text[start + 2] == '{';
+            std::size_t markerSize = ejs || raw ? 3 : 2;
+            const std::string closing = ejs ? "%>" : (raw ? "}}}" : "}}");
+            std::size_t end = text.find(closing, start + markerSize);
             if (end == std::string::npos) {
                 result.append(text, start, std::string::npos);
                 break;
@@ -564,11 +581,11 @@ private:
             if (value != values_.end()) {
                 result += raw ? value->second : cgi_detail::escapeHtml(value->second);
             } else if (unknownPolicy_ == UnknownValuePolicy::Keep) {
-                result.append(text, start, end + markerSize - start);
+                result.append(text, start, end + closing.size() - start);
             } else if (unknownPolicy_ == UnknownValuePolicy::Error) {
                 throw std::runtime_error("Template value is missing: " + name);
             }
-            cursor = end + markerSize;
+            cursor = end + closing.size();
         }
         return result;
     }
