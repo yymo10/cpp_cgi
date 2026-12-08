@@ -254,6 +254,15 @@ inline void binaryOutput(std::ostream& output) {
     (void)output;
 #endif
 }
+
+template<typename T>
+inline std::string valueToText(const T& value) {
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << value;
+    if (!text) throw std::runtime_error("Value cannot be converted to text.");
+    return text.str();
+}
 } // namespace cgi_detail
 
 /**
@@ -1294,52 +1303,56 @@ inline void HtmlHeader(std::string lang, std::string charset, std::string title,
  * @param {string} charset : 文字セットを設定する（初期値はutf-8）
  * @return {void}
 */
-inline void JsonHeader(std::string charset = "utf-8") {
+inline void JsonHeader(std::string charset = "utf-8", std::ostream& output = std::cout) {
     CgiResponse response;
-    response.contentType("application/json", charset).sendHeaders();
+    response.contentType("application/json", charset).sendHeaders(output);
 }
 
 /**
  * HtmlFooter 関数
  * @return {void} :</body>と</html>を挿入する関数
 */
-inline void HtmlFooter(){
-    std::cout <<"</body></html>" << std::endl;
+inline void HtmlFooter(std::ostream& output = std::cout) {
+    cgi_detail::writeBytes(output, "</body></html>\n");
 }
 /**
  * v 関数
- * HTMLをそのまま挿入する関数。ユーザー入力の表示にはveを使ってください。
+ * 値をHTMLエスケープして出力します。信頼済みHTMLにはvrawを使ってください。
  * @return {void}
 */
 template<typename T>
-void v(T view){
-        std::cout << view << std::endl;
+inline void v(const T& view, std::ostream& output = std::cout) {
+    cgi_detail::writeBytes(output, cgi_detail::escapeHtml(cgi_detail::valueToText(view)) + "\n");
 }
 /**
  * vln 関数
- * テキストと改行を挿入する関数
+ * 値をHTMLエスケープし、HTMLの改行要素を付けて出力します。
  * @return {void}
 */
 template<typename T>
-void vln(T view){
-        std::cout << view << "<br />" << std::endl;
+inline void vln(const T& view, std::ostream& output = std::cout) {
+    cgi_detail::writeBytes(output, cgi_detail::escapeHtml(cgi_detail::valueToText(view)) + "<br />\n");
+}
+
+/**
+ * 信頼済みHTMLをエスケープせずに出力します。ユーザー入力には使用しないでください。
+ */
+template<typename T>
+inline void vraw(const T& trustedHtml, std::ostream& output = std::cout) {
+    cgi_detail::writeBytes(output, cgi_detail::valueToText(trustedHtml) + "\n");
 }
 
 // HTMLのテキスト・引用符付き属性向け。JavaScript/CSS/URLの検証は別途必要です。
 template<typename T>
-inline void ve(const T& value) {
-    std::ostringstream text;
-    text.imbue(std::locale::classic());
-    text << value;
-    if (!text) throw std::runtime_error("Value cannot be converted to text.");
-    std::cout << cgi_detail::escapeHtml(text.str()) << '\n';
+inline void ve(const T& value, std::ostream& output = std::cout) {
+    v(value, output);
 }
 /**
  * system_info 関数
  * 開発時に環境変数を一覧表示します。既定ではCookie/クエリ等の値を伏せます。
  * @return {void}
 */
-inline void system_info(bool revealSensitive = false){
+inline void system_info(bool revealSensitive = false, std::ostream& output = std::cout) {
     const char* env_vars[] = {
         "CONTENT_LENGTH",
         "CONTENT_TYPE",
@@ -1367,24 +1380,28 @@ inline void system_info(bool revealSensitive = false){
         "SERVER_SOFTWARE",
         nullptr
     };
-    std::cout <<"<table>" << std::endl;
+    std::ostringstream html;
+    html.imbue(std::locale::classic());
+    html << "<table>\n";
     for (int i = 0; env_vars[i] != nullptr; ++i) {
         const char* value = std::getenv(env_vars[i]);
         const std::string name = env_vars[i];
         const bool sensitive = name == "HTTP_COOKIE" || name == "QUERY_STRING" ||
             name == "REQUEST_URI" || name == "HTTP_REFERER" || name == "PATH" ||
             name == "DOCUMENT_ROOT" || name == "SCRIPT_FILENAME";
-        std::cout <<"<tr>" <<std::endl;
+        html << "<tr>\n";
         if (value != nullptr) {
-               std::cout <<"<th style='text-align: left;'>" << env_vars[i] << "</th>" << std::endl;
-               std::cout << "<td>" << (sensitive && !revealSensitive ? "[redacted]" : cgi_detail::escapeHtml(value)) << "</td>";
+            html << "<th style='text-align: left;'>" << env_vars[i] << "</th>\n";
+            html << "<td>" << (sensitive && !revealSensitive ? "[redacted]" : cgi_detail::escapeHtml(value)) << "</td>";
         } else {
-                std::cout <<"<th  style='text-align: left;'>" << env_vars[i] << "</th>" << std::endl;
-               std::cout <<"<td>"<< "Not Set;" << "</td>";
+            html << "<th style='text-align: left;'>" << env_vars[i] << "</th>\n";
+            html << "<td>Not Set;</td>";
         }
-        std::cout <<"</tr>" <<std::endl;
+        html << "</tr>\n";
     }
-    std::cout <<"</table>";
+    html << "</table>";
+    if (!html) throw std::runtime_error("System information cannot be rendered.");
+    cgi_detail::writeBytes(output, html.str());
 }
 
 /**
