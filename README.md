@@ -42,7 +42,7 @@ To compile a C++ program that includes the CGI class, you need a C++ compiler su
 3. Navigate to the directory where `main.cpp` is located.
 4. Compile the program using the following command:
 ```sh
-g++ main.cpp -std=c++11 -o ./cgi/main.cgi
+g++ main.cpp -std=c++11 -O2 -Wall -Wextra -Wformat=2 -fstack-protector-strong -o ./cgi/main.cgi
 ```
 This command tells `g++` to compile `main.cpp` and output an executable named `./cgi/main.cgi`.
 
@@ -91,14 +91,14 @@ This library is open-source and licensed under MIT License. Feel free to use it 
 
 ## HTMLテンプレートとDOMコンポーネント
 
-`HtmlTemplate` でHTMLファイルを読み込み、`{{name}}` の形式で値を埋め込めます。通常の値はHTMLエスケープされるため、ユーザー入力にも利用できます。信頼できるHTMLをそのまま出力する場合は `{{{html}}}` を使います。
+`HtmlTemplate` でHTMLファイルを読み込み、`<%= name %>` または `{{name}}` の形式で値を埋め込めます。通常の値はHTMLエスケープされるため、HTMLテキストや引用符で囲んだ属性値に利用できます。信頼できるHTMLをそのまま出力する場合は `<%- html %>` または `{{{html}}}` を使います。raw出力にユーザー入力を渡さず、JavaScript・CSS・URLの各コンテキストにもHTML用エスケープだけで値を埋め込まないでください。
 
 ```cpp
 HtmlTemplate page("views/index.html");
 page.set("title", "トップページ").set("message", "こんにちは");
 
 DomComponents components;
-components.registerComponent("site-header", "<header><h1>{{{title}}}</h1></header>");
+components.registerComponent("site-header", "<header><h1><%= title %></h1></header>");
 components.registerComponent("site-footer", "<footer>Copyright</footer>");
 
 HtmlHeader("ja", "UTF-8", "トップページ");
@@ -117,6 +117,24 @@ components.registerComponent("panel", [](const std::string& content) {
 コンポーネントは `hasComponent`、`unregisterComponent`、`clear` で管理できます。別のコンポーネントを出力するコンポーネントにも対応しており、最大10回まで展開を繰り返します。
 
 テンプレートの値は `has`、`unset`、`clear`、`source` で確認・削除・取得できます。
+
+### ControllerとViewを使った表示
+
+サンプルでは、`main.cpp` がControllerとしてリクエスト値を取得し、`HtmlTemplate` に表示値を渡します。`views/index.html` がViewで、`<%= name %>` の箇所に値を埋め込みます。通常の値はHTMLエスケープされます。テンプレートファイルを分離しておくことで、HTMLの編集とリクエスト処理を別々に行えます。
+
+```cpp
+HtmlTemplate view("views/index.html");
+view.set("title", "トップページ").set("message", messageFromController);
+view.output();
+```
+
+CGIサンプルは `SCRIPT_FILENAME` から実行ファイルの場所を取得し、その親ディレクトリにある `views/index.html` を読み込みます。配置時は `views/` ディレクトリも実行ファイルと同じプロジェクト階層にコピーしてください。EJSのようにテンプレート内でJavaScriptを実行する機能ではなく、値の表示と登録済みDOMコンポーネントの展開を行います。
+
+サンプルのPOSTフォームは、`__Host-` 接頭辞、`Secure`、`HttpOnly`、`SameSite=Strict` を付けたCookieとhidden inputの値を照合する二重送信トークンで保護されます。HTTPSでの利用が必須です。フォーム値はエスケープして表示し、CSP nonce付きスタイルとセキュリティヘッダも出力します。
+
+### PHP-CGI攻撃への備え
+
+PHP-CGI引数注入（「PHP4shell」と呼ばれることがある問題）はPHP-CGIの設定・バージョンに関するもので、このC++ CGIはPHPやシェルを起動しないため、アプリ内の入力検証では修正できません。サンプルの `cgi/.htaccess` ではPHP系拡張子の実行ハンドラを外し、該当ファイルへのアクセスを拒否します。サーバーでPHP-CGIを使う場合は、脆弱なPHPを更新し、不要なPHP-CGIハンドラや実行可能なエンドポイントを無効にしてください。
 
 ### CGIレスポンス
 
@@ -199,7 +217,7 @@ C++で記述されたCGIクラスを含むプログラムをコンパイルす�
 3. `main.cpp`が存在するディレクトリにナビゲートします。
 4. 以下のコマンドを使用してプログラムをコンパイルします。
 ```sh
-g++ main.cpp -std=c++11 -o ./cgi/main.cgi
+g++ main.cpp -std=c++11 -O2 -Wall -Wextra -Wformat=2 -fstack-protector-strong -o ./cgi/main.cgi
 ```
 このコマンドは`g++`に`main.cpp`をコンパイルし、実行可能ファイル`./cgi/main.cgi`を出力するよう指示します。
 
@@ -212,8 +230,18 @@ g++ main.cpp -std=c++11 -o ./cgi/main.cgi
 Linux上のApacheでの配置例:
 
 ```sh
-g++ -std=c++11 -O2 -Wall -Wextra main.cpp -o cgi/main.cgi
+g++ -std=c++11 -O2 -Wall -Wextra -Wformat=2 \
+  -D_FORTIFY_SOURCE=2 -D_GLIBCXX_ASSERTIONS \
+  -fstack-protector-strong -fPIE -pie -Wl,-z,relro,-z,now \
+  main.cpp -o cgi/main.cgi
 chmod 755 cgi/main.cgi
+```
+
+Linuxの本番ビルドでは、最適化を有効にした上でglibcの`_FORTIFY_SOURCE`、libstdc++の境界アサーション、stack protector、PIE/RELROを使用します。これらはメモリ破壊の発生を完全に防ぐものではなく、検出や悪用の困難化を補助する防御です。macOSでは次のようにstack protectorと警告を有効にします（glibc/libstdc++向けのフラグは付けません）。
+
+```sh
+clang++ -std=c++11 -O2 -Wall -Wextra -Wformat -Wformat-security \
+  -fstack-protector-strong main.cpp -o cgi/main.cgi
 ```
 
 Apacheの設定例（`/etc/apache2/conf-available/cpp-cgi.conf`）:
@@ -224,40 +252,52 @@ ScriptAlias /cpp-cgi/ "/var/www/cpp_cgi/cgi/"
 	Options +ExecCGI
 	Require all granted
 	AddHandler cgi-script .cgi
+	RemoveHandler .php .php3 .php4 .php5 .phtml .phar
+	RemoveType .php .php3 .php4 .php5 .phtml .phar
+	<FilesMatch "(?i)\.(php[0-9]?|phtml|phar)(\.|$)">
+		Require all denied
+	</FilesMatch>
 </Directory>
 ```
 
-設定反映後、`http://localhost/cpp-cgi/main.cgi` を開きます。GET表示後にフォームを送信すると、POST本文が解析されて送信値が表示されます。CGI実行ユーザーが実行ファイルを読み取り・実行できること、ApacheのErrorLog（例: `/var/log/apache2/error.log`）に実行エラーがないことを確認してください。
+TLSを設定した上で `https://localhost/cpp-cgi/main.cgi` を開きます。サンプルはHTTPS以外のリクエストを拒否します。GET表示後にフォームを送信すると、CSRFトークンを検証してPOST値を表示します。CGI実行ユーザーが実行ファイルを読み取り・実行できること、ApacheのErrorLog（例: `/var/log/apache2/error.log`）に実行エラーがないことを確認してください。
 
 ### MAMPで動かす場合（macOS）
 
-MAMPの標準DocumentRootは `/Applications/MAMP/htdocs`、標準Apacheポートは `8888` です。プロジェクトを配置してから、macOSのターミナルで次を実行します。
+MAMPの標準DocumentRootは `/Applications/MAMP/htdocs`、標準HTTPポートは `8888` です。プロジェクトを配置してから、macOSのターミナルで次を実行します。
 
 ```sh
 cp -R /path/to/cpp_cgi /Applications/MAMP/htdocs/cpp_cgi
 cd /Applications/MAMP/htdocs/cpp_cgi
-clang++ -std=c++11 -O2 -Wall -Wextra main.cpp -o cgi/main.cgi
+clang++ -std=c++11 -O2 -Wall -Wextra -Wformat -Wformat-security \
+  -fstack-protector-strong main.cpp -o cgi/main.cgi
 chmod 755 cgi/main.cgi
 ```
 
-MAMPを起動し、Apacheが緑色になったら次のURLを開きます。
+MAMPでSSLを有効にし、Apacheが緑色になったら、設定したHTTPSポートで次のURLを開きます。
 
 ```text
-http://localhost:8888/cpp_cgi/cgi/main.cgi
+https://localhost:<SSL port>/cpp_cgi/cgi/main.cgi
 ```
 
-`cgi/main.cgi` がソースコードとして表示される、または403になる場合は、`/Applications/MAMP/htdocs/cpp_cgi/cgi/.htaccess` を作成して次を記述します。
+`cgi/main.cgi` がソースコードとして表示される、または403になる場合は、`/Applications/MAMP/htdocs/cpp_cgi/cgi/.htaccess` に上記のディレクティブを設定します。
 
 ```apache
-Options +ExecCGI
+Options +ExecCGI -Indexes
 AddHandler cgi-script .cgi
+RemoveHandler .php .php3 .php4 .php5 .phtml .phar
+RemoveType .php .php3 .php4 .php5 .phtml .phar
+
+<FilesMatch "(?i)\.(php[0-9]?|phtml|phar)(\.|$)">
+    Require all denied
+</FilesMatch>
 ```
 
 `.htaccess` が `500 Internal Server Error` になる場合は、MAMPのApache設定でAllowOverrideが無効になっています。その場合はMAMPのApache設定ファイル（通常は `/Applications/MAMP/conf/apache/httpd.conf`）の `<Directory "/Applications/MAMP/htdocs">` 内に次を追加し、MAMPを再起動します。
 
 ```apache
 Options +ExecCGI
-AllowOverride FileInfo Options
+AllowOverride AuthConfig FileInfo Options
 AddHandler cgi-script .cgi
 ```
 

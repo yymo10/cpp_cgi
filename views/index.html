@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Apache CGI sample</title>
+    <style nonce="<%= cspNonce %>">
+        body { font-family: sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
+        header, footer { padding: 16px 0; border-bottom: 1px solid #ddd; }
+        footer { border-top: 1px solid #ddd; border-bottom: 0; }
+        label { display: block; margin: 16px 0 6px; }
+        input, button { font-size: 1rem; padding: 8px; }
+    </style>
+</head>
+<body>
+    <site-header />
+    <main>
+        <h2>フォーム送信</h2>
+        <form method="post" action="<%= action %>">
+            <input type="hidden" name="csrf_token" value="<%= csrfToken %>">
+            <label for="message">メッセージ</label>
+            <input id="message" name="message" value="<%= message %>" required>
+            <button type="submit">送信</button>
+        </form>
+        <status-panel>
+            <p role="status">受信した値: <%= message %></p>
+        </status-panel>
+        <p>Request method: <%= method %></p>
+    </main>
+    <site-footer />
+</body>
+</html>
