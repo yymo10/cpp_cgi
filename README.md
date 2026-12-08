@@ -118,6 +118,8 @@ components.registerComponent("panel", [](const std::string& content) {
 
 テンプレートの値は `has`、`unset`、`clear`、`source` で確認・削除・取得できます。
 
+HTML出力ヘルパーの `v`、`vln`、`ve` は値をHTMLエスケープして出力します。`vraw` は信頼済みHTML専用で、ユーザー入力を渡さないでください。`HtmlFooter`、`JsonHeader`、`v`、`vln`、`ve`、`vraw`、`system_info` は出力先の `std::ostream` を指定できます。たとえば `v(userInput, outputStream)` のように利用します。出力に失敗した場合は例外になります。`system_info()` は機微情報を既定で伏せますが、機密値を表示する `system_info(true)` は開発時に限ってください。
+
 ### ControllerとViewを使った表示
 
 サンプルでは、`main.cpp` がControllerとしてリクエスト値を取得し、`HtmlTemplate` に表示値を渡します。`views/index.html` がViewで、`<%= name %>` の箇所に値を埋め込みます。通常の値はHTMLエスケープされます。テンプレートファイルを分離しておくことで、HTMLの編集とリクエスト処理を別々に行えます。
