@@ -1285,6 +1285,7 @@ namespace cgi_detail {
 inline void writeHtmlHeader(const std::string& lang, const std::string& charset,
                             const std::string& title, const std::string& head,
                             bool trustedHead, std::ostream& output) {
+    if (charset.empty()) throw std::invalid_argument("HTML charset is required.");
     CgiResponse response;
     response.contentType("text/html", charset).sendHeaders(output);
     std::string markup = "<!DOCTYPE html><html lang=\"" + escapeHtml(lang) +
@@ -1298,27 +1299,66 @@ inline void writeHtmlHeader(const std::string& lang, const std::string& charset,
 }
 
 /**
- * HTML文書のヘッダーを出力します。headはHTMLエスケープされます。
+ * HTMLレスポンスのヘッダーとHTML文書の先頭を出力します。
+ *
+ * langはhtml要素のlang属性へ、titleはtitle要素へ出力し、どちらもHTMLエスケープします。
+ * charsetはContent-Typeヘッダーとmeta要素に使用します。空またはHTTP tokenとして不正な値は拒否されます。
+ * headはtitle要素の後ろへ追加する文字列です。既定ではHTMLエスケープするため、
+ * マークアップではなくテキストとして表示されます。信頼済みマークアップにはHtmlHeaderRawを使います。
+ * outputを省略するとstd::coutへCGIヘッダーとHTMLを出力します。
+ *
+ * @param lang HTML文書の言語タグ（例: "ja", "en-US"）
+ * @param charset HTML文書の文字セット（例: "UTF-8"）
+ * @param title HTMLエスケープして出力する文書タイトル
+ * @param head HTMLエスケープしてhead内へ追加するテキスト
+ * @param output CGIヘッダーと本文の出力先
+ * @throws std::invalid_argument charsetが空、または有効なHTTP tokenでない場合
+ * @throws std::ios_base::failure CGIヘッダーまたはHTML本文の書き込みに失敗した場合
  */
 inline void HtmlHeader(std::string lang, std::string charset, std::string title,
                        std::string head = "", std::ostream& output = std::cout) {
     cgi_detail::writeHtmlHeader(lang, charset, title, head, false, output);
 }
 
+/**
+ * 追加headを省略してHTMLレスポンスのヘッダーとHTML文書の先頭を出力します。
+ * @param lang HTML文書の言語タグ
+ * @param charset HTML文書の文字セット
+ * @param title HTMLエスケープして出力する文書タイトル
+ * @param output CGIヘッダーと本文の出力先
+ */
 inline void HtmlHeader(std::string lang, std::string charset, std::string title,
                        std::ostream& output) {
     HtmlHeader(lang, charset, title, "", output);
 }
 
 /**
- * 信頼済みHTMLをheadへ挿入してHTML文書ヘッダーを出力します。
- * headにユーザー入力を含めないでください。
+ * 信頼済みのHTMLマークアップをheadへそのまま挿入してHTMLレスポンスを出力します。
+ *
+ * headはサニタイズもエスケープもされません。固定のmeta/style要素などに限定し、
+ * リクエスト値・ユーザー入力・外部入力を含めないでください。
+ * outputを省略するとstd::coutへCGIヘッダーとHTMLを出力します。
+ *
+ * @param lang HTML文書の言語タグ
+ * @param charset HTML文書の文字セット。空でなく、HTTP tokenとして有効である必要があります。
+ * @param title HTMLエスケープして出力する文書タイトル
+ * @param trustedHead 信頼済みのhead内HTMLマークアップ
+ * @param output CGIヘッダーと本文の出力先
+ * @throws std::invalid_argument charsetが空、または有効なHTTP tokenでない場合
+ * @throws std::ios_base::failure CGIヘッダーまたはHTML本文の書き込みに失敗した場合
  */
 inline void HtmlHeaderRaw(std::string lang, std::string charset, std::string title,
                           std::string trustedHead = "", std::ostream& output = std::cout) {
     cgi_detail::writeHtmlHeader(lang, charset, title, trustedHead, true, output);
 }
 
+/**
+ * 追加headを省略してHTMLレスポンスのヘッダーとHTML文書の先頭を出力します。
+ * @param lang HTML文書の言語タグ
+ * @param charset HTML文書の文字セット
+ * @param title HTMLエスケープして出力する文書タイトル
+ * @param output CGIヘッダーと本文の出力先
+ */
 inline void HtmlHeaderRaw(std::string lang, std::string charset, std::string title,
                           std::ostream& output) {
     HtmlHeaderRaw(lang, charset, title, "", output);

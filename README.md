@@ -118,7 +118,28 @@ components.registerComponent("panel", [](const std::string& content) {
 
 テンプレートの値は `has`、`unset`、`clear`、`source` で確認・削除・取得できます。
 
-HTML出力ヘルパーの `HtmlHeader` は追加の `head` 文字列をエスケープします。信頼済みHTMLを挿入する場合だけ `HtmlHeaderRaw` を使い、ユーザー入力は渡さないでください。`v`、`vln`、`ve` も値をHTMLエスケープして出力し、`vraw` は信頼済みHTML専用です。`HtmlHeader`、`HtmlHeaderRaw`、`HtmlFooter`、`JsonHeader`、`v`、`vln`、`ve`、`vraw`、`system_info` は出力先の `std::ostream` を指定できます。たとえば `v(userInput, outputStream)` のように利用します。出力に失敗した場合は例外になります。`system_info()` は機微情報を既定で伏せますが、機密値を表示する `system_info(true)` は開発時に限ってください。
+### HTMLレスポンスヘルパー
+
+`HtmlHeader`はCGIの`Content-Type`ヘッダーを出力し、HTML文書の先頭（DOCTYPE、`html`、`head`、タイトル、`body`開始タグ）を生成します。`lang`は`html`要素の言語タグ、`charset`はHTTPヘッダーと`meta charset`、`title`は文書タイトルとして使います。`lang`と`title`はHTMLエスケープされ、`charset`は空でないこととHTTPヘッダーに安全に設定できるtokenであることが検証されます。
+
+```cpp
+HtmlHeader("ja", "UTF-8", "検索結果");
+v(userInput);  // HTMLエスケープして出力
+HtmlFooter();  // </body></html> を出力
+```
+
+4番目の`head`引数は既定でHTMLエスケープされ、タグではなくテキストとして出力されます。外部入力やユーザー入力を渡しても、その内容がHTMLとして解釈されないようにするためです。固定の`meta`や`style`など、実際のHTML要素を追加するときだけ`HtmlHeaderRaw`を使ってください。この関数は`head`をエスケープ・サニタイズしないため、ユーザー入力を含めてはいけません。
+
+```cpp
+HtmlHeaderRaw("ja", "UTF-8", "検索結果",
+    "<meta name=\"color-scheme\" content=\"light dark\">");
+v(userInput);
+HtmlFooter();
+```
+
+`HtmlHeader`と`HtmlHeaderRaw`は、4番目の引数に`std::ostream`を渡して追加headを省略できます。5番目の引数にはheadと出力先を両方渡せます。既定の出力先は`std::cout`です。出力先を指定した場合、CGIヘッダーとHTML本文の両方がそこへ書き込まれます。`charset`が空または不正な場合や出力に失敗した場合は例外になります。これらの関数はCGIヘッダーを自分で出力するため、先に`CgiResponse::sendHeaders()`や別のHeader関数を呼び出さないでください。
+
+ほかのHTML出力ヘルパー`v`、`vln`、`ve`も値をHTMLエスケープします。`vraw`は信頼済みHTML専用です。`HtmlFooter`、`JsonHeader`、`v`、`vln`、`ve`、`vraw`、`system_info`も出力先の`std::ostream`を指定できます。たとえば`v(userInput, outputStream)`のように利用します。`system_info()`は機微情報を既定で伏せますが、機密値を表示する`system_info(true)`は開発時に限ってください。
 
 ### ControllerとViewを使った表示
 
