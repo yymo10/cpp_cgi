@@ -27,6 +27,8 @@
 #ifndef YYMO10_CPP_CGI_H_INCLUDED
 #define YYMO10_CPP_CGI_H_INCLUDED
 
+#include "log.h"
+
 // C++11以降。追加のライブラリへのリンクは不要です。
 // 対応環境: Windows 8以降、または /dev/urandom を提供するUnix系OS。
 /*
@@ -1845,6 +1847,20 @@ public:
     }
     std::vector<std::string> error_msg_map() const { return errors_; }
     bool hasError() const { return !errors_.empty() || status >= 400; }
+    // Records accumulated request errors without allowing a logging failure to abort the request.
+    bool logErrors(Log& logger) const noexcept {
+        try {
+            const std::string ipaddr = ENV_("REMOTE_ADDR");
+            const LogLevel level = status >= 500 ? LogLevel::Error : LogLevel::Warning;
+            bool success = true;
+            for (std::size_t i = 0; i < errors_.size(); ++i) {
+                if (!logger.log(level, errors_[i], status, ipaddr)) success = false;
+            }
+            return success;
+        } catch (...) {
+            return false;
+        }
+    }
     // 診断のみ消去します。読み込み済みの本文や解析の失敗を再実行しません。
     void clearErrors() { errors_.clear(); status = 200; }
     const Limits& limits() const { return limits_; }
