@@ -342,6 +342,30 @@ GETまたはPOSTリクエストから特定のパラメータ値を取得する�
 ```cpp
 std::string value = cgi.REQUEST_("paramName");
 ```
+
+### ログ出力とCGIエラーの連携
+
+`Log` は `Debug`、`Info`、`Warning`、`Error`、`Critical` のログレベルを持ち、設定したレベル未満の記録を除外します。CGIリクエストの解析エラーは `cgi.logErrors(logger)` で記録できます。4xxは `Warning`、5xxは `Error` として扱い、`REMOTE_ADDR` とHTTPステータスもログに含めます。
+
+```cpp
+#include "lib/cgi.h"
+
+int main() {
+    CGI cgi;
+    Log logger("/var/log/myapp/", "cgi.log", LogLevel::Info);
+
+    cgi.parseQueryString();
+    if (cgi.hasError()) {
+        cgi.logErrors(logger); // 書き込み失敗時も例外終了しません
+        CgiResponse response;
+        response.status(cgi.status).text("Invalid request.").send();
+        return 1;
+    }
+}
+```
+
+ログ出力先のディレクトリは事前に作成し、CGI実行ユーザーに書き込み権限を与えてください。書き込み失敗時、`logErrors()` は `false` を返し、診断を標準エラーにも出しますが、例外は送出しません。ログ処理に失敗してもCGIの処理は継続するため、ログ出力の成否によってリクエストを停止させないでください。
+
 ### セッションID
 現在のセッションIDを取得するには：
 ```cpp
